@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gram
+      POSTGRES_USER: gram
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run npm run setup}
+    volumes:
+      - gram-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gram -d gram"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      ORIGIN: ${ORIGIN:?Set ORIGIN}
+      DATABASE_URL: postgresql://gram:${DB_PASSWORD}@db:5432/gram
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
+      VAPID_PUBLIC: ${VAPID_PUBLIC}
+      VAPID_PRIVATE: ${VAPID_PRIVATE}
+      VAPID_CONTACT: ${VAPID_CONTACT}
+      COINGECKO_KEY: ${COINGECKO_KEY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      ORIGIN: ${ORIGIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+volumes:
+  gram-db:
+  certs:
+  config:
